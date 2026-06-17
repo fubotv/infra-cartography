@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from typing import TYPE_CHECKING
+from typing import Literal
 
 import typer
 from typing_extensions import Annotated
@@ -126,7 +127,7 @@ MODULE_PANELS = {
 }
 
 # Panels that should always be shown (not module-specific)
-ALWAYS_SHOW_PANELS = {PANEL_CORE, PANEL_NEO4J, PANEL_STATSD, PANEL_ANALYSIS}
+ALWAYS_SHOW_PANELS = {PANEL_CORE, PANEL_NEO4J, PANEL_ARCHIVIST, PANEL_STATSD, PANEL_ANALYSIS}
 
 
 def _version_callback(value: bool) -> None:
@@ -384,14 +385,14 @@ class CLI:
             # Archivist Backend Options
             # =================================================================
             backend: Annotated[
-                str,
+                Literal["neo4j", "archivist"],
                 typer.Option(
                     "--backend",
                     help=(
-                        "Graph backend to write to: 'neo4j' (default) or "
-                        "'archivist' (POST directly to the Archivist graph API). "
-                        "When 'archivist', --archivist-url is required and the "
-                        "Neo4j connection options are ignored."
+                        "Graph backend to write to. Choose 'neo4j' (default) for a "
+                        "Neo4j database, or 'archivist' to POST directly to Archivist's "
+                        "graph API. NOTE: when using 'archivist', all Neo4j connection "
+                        "options are ignored and --archivist-url is required."
                     ),
                     rich_help_panel=PANEL_ARCHIVIST,
                 ),
@@ -408,7 +409,11 @@ class CLI:
                 str,
                 typer.Option(
                     "--archivist-source-prefix",
-                    help="Source-tag prefix for Archivist upserts (e.g. 'cartography-gkecluster').",
+                    help=(
+                        "Source-tag prefix for Archivist upserts (e.g. 'cartography-gkecluster'). "
+                        "Used to namespace multiple cartography instances writing to the same "
+                        "Archivist endpoint. Default: 'cartography'."
+                    ),
                     rich_help_panel=PANEL_ARCHIVIST,
                 ),
             ] = "cartography",
