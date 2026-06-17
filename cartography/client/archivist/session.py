@@ -19,10 +19,20 @@ logger = logging.getLogger(__name__)
 DEFAULT_TOKEN_AUDIENCE = "archivist"
 
 
+# GCP ID tokens are valid for 1 hour; refresh comfortably inside that window.
+_TOKEN_REFRESH_SECONDS = 50 * 60
+
+
 def make_gcp_id_token_provider(
     audience: str = DEFAULT_TOKEN_AUDIENCE,
+    refresh_seconds: int = _TOKEN_REFRESH_SECONDS,
 ) -> Callable[[], str]:
     """Build a token provider that mints a GCP ID token for ``audience``.
+
+    The returned callable is invoked on every request (via
+    ``ArchivistSession._headers``), so it caches the token and only re-mints
+    once ``refresh_seconds`` have elapsed — a full sync makes thousands of
+    requests and we don't want a metadata fetch / gcloud subprocess per batch.
 
     Resolution order, so the same code path works in-cluster and on a laptop:
 
@@ -35,9 +45,11 @@ def make_gcp_id_token_provider(
 
     The returned callable returns an empty string if neither path works, so
     ArchivistSession can decide whether to send an Authorization header.
+    Failures are not cached, so a transient error is retried on the next call.
     """
+    cache: dict[str, float | str] = {"token": "", "fetched_at": 0.0}
 
-    def _provider() -> str:
+    def _fetch() -> str:
         # 1. Workload identity / metadata server (custom audience).
         try:
             import google.auth.transport.requests
@@ -53,7 +65,8 @@ def make_gcp_id_token_provider(
                 "falling back to gcloud.", e,
             )
 
-        # 2. gcloud subprocess (laptop / local dev).
+        # 2. gcloud subprocess (laptop / local dev). gcloud is normally
+        # sub-second; a short timeout fails fast on a hung process.
         try:
             import subprocess
 
@@ -62,7 +75,7 @@ def make_gcp_id_token_provider(
                 capture_output=True,
                 text=True,
                 check=True,
-                timeout=30,
+                timeout=10,
             )
             return result.stdout.strip()
         except Exception as e:
@@ -72,6 +85,17 @@ def make_gcp_id_token_provider(
                 "unauthenticated.", audience, e,
             )
             return ""
+
+    def _provider() -> str:
+        now = time.time()
+        if cache["token"] and now - cache["fetched_at"] < refresh_seconds:
+            return cache["token"]  # type: ignore[return-value]
+        token = _fetch()
+        if token:
+            # Only cache successes; let failures retry on the next call.
+            cache["token"] = token
+            cache["fetched_at"] = now
+        return token
 
     return _provider
 
