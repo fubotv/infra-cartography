@@ -23,6 +23,7 @@ STATUS_KEYBOARD_INTERRUPT = 130
 # Help Panel Names - Used to organize options in --help output
 PANEL_CORE = "Core Options"
 PANEL_NEO4J = "Neo4j Connection"
+PANEL_ARCHIVIST = "Archivist Backend"
 PANEL_AWS = "AWS Options"
 PANEL_AZURE = "Azure Options"
 PANEL_ENTRA = "Entra ID Options"
@@ -379,6 +380,38 @@ class CLI:
                     rich_help_panel=PANEL_CORE,
                 ),
             ] = None,
+            # =================================================================
+            # Archivist Backend Options
+            # =================================================================
+            backend: Annotated[
+                str,
+                typer.Option(
+                    "--backend",
+                    help=(
+                        "Graph backend to write to: 'neo4j' (default) or "
+                        "'archivist' (POST directly to the Archivist graph API). "
+                        "When 'archivist', --archivist-url is required and the "
+                        "Neo4j connection options are ignored."
+                    ),
+                    rich_help_panel=PANEL_ARCHIVIST,
+                ),
+            ] = "neo4j",
+            archivist_url: Annotated[
+                str | None,
+                typer.Option(
+                    "--archivist-url",
+                    help="Base URL of the Archivist graph API. Required when --backend=archivist.",
+                    rich_help_panel=PANEL_ARCHIVIST,
+                ),
+            ] = None,
+            archivist_source_prefix: Annotated[
+                str,
+                typer.Option(
+                    "--archivist-source-prefix",
+                    help="Source-tag prefix for Archivist upserts (e.g. 'cartography-gkecluster').",
+                    rich_help_panel=PANEL_ARCHIVIST,
+                ),
+            ] = "cartography",
             # =================================================================
             # Neo4j Connection Options
             # =================================================================
@@ -2512,6 +2545,9 @@ class CLI:
 
             # Build the Config object
             config = Config(
+                backend=backend,
+                archivist_url=archivist_url,
+                archivist_source_prefix=archivist_source_prefix,
                 neo4j_uri=neo4j_uri,
                 neo4j_user=neo4j_user,
                 neo4j_password=neo4j_password,
