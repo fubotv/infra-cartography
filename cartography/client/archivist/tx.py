@@ -171,6 +171,7 @@ def archivist_load(
     # Batch and send
     node_idx = 0
     edge_idx = 0
+    batch_count = 0
     while node_idx < len(all_nodes) or edge_idx < len(all_edges):
         batch_nodes = all_nodes[node_idx:node_idx + MAX_NODES_PER_BATCH]
         batch_edges = all_edges[edge_idx:edge_idx + MAX_EDGES_PER_BATCH]
@@ -178,11 +179,19 @@ def archivist_load(
         edge_idx += len(batch_edges)
 
         if batch_nodes or batch_edges:
+            batch_count += 1
             session.upsert(
                 source=source,
                 nodes=batch_nodes,
                 edges=batch_edges,
             )
+
+    # One summary line per load() call (mirrors Neo4j path's query logging)
+    # so operators can confirm totals without parsing per-batch debug logs.
+    logger.info(
+        "Completed archivist_load for %s: %d nodes, %d edges in %d batches",
+        node_schema.label, len(all_nodes), len(all_edges), batch_count,
+    )
 
 
 def archivist_load_matchlinks(
@@ -268,10 +277,18 @@ def archivist_load_matchlinks(
             "properties": rel_props,
         })
 
+    batch_count = 0
     for i in range(0, len(all_edges), MAX_EDGES_PER_BATCH):
         batch = all_edges[i:i + MAX_EDGES_PER_BATCH]
         if batch:
+            batch_count += 1
             session.upsert(source=source, nodes=[], edges=batch)
+
+    # One summary line per load_matchlinks() call (see archivist_load).
+    logger.info(
+        "Completed archivist_load_matchlinks for %s: %d edges in %d batches",
+        rel_schema.rel_label, len(all_edges), batch_count,
+    )
 
 
 def archivist_cleanup(
