@@ -370,6 +370,52 @@ class Sync:
         return available_modules
 
 
+def _run_with_archivist(sync: Sync, config: Config) -> int:
+    """Run sync stages with the Archivist backend instead of Neo4j."""
+    from cartography.client.archivist.session import ArchivistSession
+
+    if not config.archivist_url:
+        logger.error("--archivist-url is required when --backend=archivist")
+        return STATUS_FAILURE
+
+    archivist_session = ArchivistSession(
+        archivist_url=config.archivist_url,
+        source_prefix=config.archivist_source_prefix,
+    )
+
+    # Verify connectivity
+    try:
+        health = archivist_session.health()
+        logger.info("Archivist backend connected: %s", config.archivist_url)
+    except Exception as e:
+        logger.error("Cannot connect to Archivist at %s: %s", config.archivist_url, e)
+        return STATUS_FAILURE
+
+    default_update_tag = int(time.time())
+    if not config.update_tag:
+        config.update_tag = default_update_tag
+
+    # Set the global backend flag so load() dispatches to archivist_load()
+    from cartography.client.core import tx as core_tx
+    core_tx._ARCHIVIST_SESSION = archivist_session
+
+    logger.info("Starting archivist sync with update tag '%d'", config.update_tag)
+    for stage_name, stage_func in sync._stages.items():
+        logger.info("Starting sync stage '%s'", stage_name)
+        try:
+            stage_func(archivist_session, config)
+        except (KeyboardInterrupt, SystemExit):
+            logger.warning("Sync interrupted during stage '%s'.", stage_name)
+            raise
+        except Exception:
+            logger.exception("Unhandled exception during sync stage '%s'", stage_name)
+            raise
+        logger.info("Finishing sync stage '%s'", stage_name)
+
+    logger.info("Finishing archivist sync with update tag '%d'", config.update_tag)
+    return STATUS_SUCCESS
+
+
 def run_with_config(sync: Sync, config: Config) -> int:
     """
     Execute a sync task with comprehensive configuration and error handling.
@@ -411,6 +457,10 @@ def run_with_config(sync: Sync, config: Config) -> int:
         If StatsD is enabled in the configuration, it initializes the global
         StatsD client for metrics collection during the sync process.
     """
+    # Archivist backend: skip Neo4j entirely
+    if getattr(config, 'backend', 'neo4j') == 'archivist':
+        return _run_with_archivist(sync, config)
+
     # Initialize statsd client if enabled
     if config.statsd_enabled:
         set_stats_client(

@@ -235,6 +235,10 @@ class GraphJob:
             # Logs: "Starting job 'Cleanup job'."
             # Logs: "Finished job cleanup_job" (if short_name is set)
         """
+        from cartography.client.core.tx import _ARCHIVIST_SESSION
+        if _ARCHIVIST_SESSION is not None:
+            logger.debug("Skipping cleanup job '%s' — archivist backend handles reconciliation inline.", self.name)
+            return
         logger.debug("Starting job '%s'.", self.name)
         for stm in self.statements:
             try:

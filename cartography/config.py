@@ -345,9 +345,12 @@ class Config:
 
     def __init__(
         self,
-        neo4j_uri,
+        neo4j_uri=None,
         neo4j_user=None,
         neo4j_password=None,
+        backend="neo4j",
+        archivist_url=None,
+        archivist_source_prefix="cartography",
         neo4j_max_connection_lifetime=None,
         neo4j_liveness_check_timeout=None,
         neo4j_database=None,
@@ -506,6 +509,9 @@ class Config:
         _warn_on_legacy_report_source=True,
         aws_organization_account_ids=None,
     ):
+        self.backend = backend
+        self.archivist_url = archivist_url
+        self.archivist_source_prefix = archivist_source_prefix
         self.neo4j_uri = neo4j_uri
         self.neo4j_user = neo4j_user
         self.neo4j_password = neo4j_password
