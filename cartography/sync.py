@@ -373,6 +373,7 @@ class Sync:
 def _run_with_archivist(sync: Sync, config: Config) -> int:
     """Run sync stages with the Archivist backend instead of Neo4j."""
     from cartography.client.archivist.session import ArchivistSession
+    from cartography.client.archivist.session import make_gcp_id_token_provider
 
     if not config.archivist_url:
         logger.error("--archivist-url is required when --backend=archivist")
@@ -381,6 +382,7 @@ def _run_with_archivist(sync: Sync, config: Config) -> int:
     archivist_session = ArchivistSession(
         archivist_url=config.archivist_url,
         source_prefix=config.archivist_source_prefix,
+        token_provider=make_gcp_id_token_provider(),
     )
 
     # Verify connectivity
