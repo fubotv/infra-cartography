@@ -16,6 +16,65 @@ import requests
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_TOKEN_AUDIENCE = "archivist"
+
+
+def make_gcp_id_token_provider(
+    audience: str = DEFAULT_TOKEN_AUDIENCE,
+) -> Callable[[], str]:
+    """Build a token provider that mints a GCP ID token for ``audience``.
+
+    Resolution order, so the same code path works in-cluster and on a laptop:
+
+    1. Workload identity / GCE metadata server via
+       ``google.oauth2.id_token.fetch_id_token`` — produces a token with the
+       requested custom audience. This is the path used by the CronJob on GKE.
+    2. ``gcloud auth print-identity-token`` subprocess — for local runs where
+       (1) isn't available. User credentials can't set a custom audience, so
+       this yields a default-audience token; the dev Archivist accepts it.
+
+    The returned callable returns an empty string if neither path works, so
+    ArchivistSession can decide whether to send an Authorization header.
+    """
+
+    def _provider() -> str:
+        # 1. Workload identity / metadata server (custom audience).
+        try:
+            import google.auth.transport.requests
+            import google.oauth2.id_token
+
+            request = google.auth.transport.requests.Request()
+            token = google.oauth2.id_token.fetch_id_token(request, audience)
+            if token:
+                return token
+        except Exception as e:
+            logger.debug(
+                "Workload-identity ID token fetch failed (%s); "
+                "falling back to gcloud.", e,
+            )
+
+        # 2. gcloud subprocess (laptop / local dev).
+        try:
+            import subprocess
+
+            result = subprocess.run(
+                ["gcloud", "auth", "print-identity-token"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            )
+            return result.stdout.strip()
+        except Exception as e:
+            logger.warning(
+                "Could not obtain a GCP ID token for audience '%s' via "
+                "workload identity or gcloud: %s. Requests will be sent "
+                "unauthenticated.", audience, e,
+            )
+            return ""
+
+    return _provider
+
 
 class ArchivistSession:
     """HTTP client for the Archivist /api/v1/graph/* endpoints."""
@@ -37,7 +96,12 @@ class ArchivistSession:
         headers = {"Content-Type": "application/json"}
         if self._token_provider:
             token = self._token_provider()
-            headers["Authorization"] = f"Bearer {token}"
+            # A falsy token means the provider couldn't mint one (e.g. no
+            # gcloud/WI available). Send no Authorization header rather than a
+            # bogus "Bearer " — lets a no-auth local Archivist work and yields
+            # a clean 401 against an authed endpoint.
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
         return headers
 
     def upsert(
