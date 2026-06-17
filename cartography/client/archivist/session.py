@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
+from typing import Callable
 
 import requests
 
@@ -24,7 +24,7 @@ class ArchivistSession:
         self,
         archivist_url: str,
         source_prefix: str = "cartography",
-        token_provider: Any | None = None,
+        token_provider: Callable[[], str] | None = None,
         timeout: int = 60,
     ):
         self.archivist_url = archivist_url.rstrip("/")
@@ -46,7 +46,7 @@ class ArchivistSession:
         nodes: list[dict],
         edges: list[dict],
         reconcile: dict | None = None,
-        batch_id: str = "",
+        batch_id: str | None = None,
     ) -> dict:
         """POST to /api/v1/graph/upsert. Returns the response body dict."""
         url = f"{self.archivist_url}/api/v1/graph/upsert"

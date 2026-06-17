@@ -22,6 +22,8 @@ from cartography.models.core.relationships import LinkDirection
 logger = logging.getLogger(__name__)
 
 _SAFE_KEY_RE = re.compile(r"[^a-zA-Z0-9_.\-/@:]")
+# Per-request batch caps for Archivist upserts. These are our own heuristics
+# to keep request bodies a reasonable size, not hard API limits — tune freely.
 MAX_NODES_PER_BATCH = 5000
 MAX_EDGES_PER_BATCH = 15000
 
@@ -43,7 +45,8 @@ def _extract_properties(
     item: dict,
     kwargs: dict,
 ) -> dict[str, Any]:
-    """Extract all properties from a CartographyNodeProperties/CartographyRelProperties instance."""
+    """Extract all properties except ``id`` and ``lastupdated`` from a
+    CartographyNodeProperties/CartographyRelProperties instance."""
     props = {}
     for f in dataclasses.fields(node_properties):
         prop_ref = getattr(node_properties, f.name)
@@ -116,6 +119,8 @@ def archivist_load(
 
     Drop-in replacement for cartography.client.core.tx.load() when backend is 'archivist'.
     """
+    # Defensive: load() already short-circuits empty lists before dispatching
+    # here, but these adapter functions are public and may be called directly.
     if not dict_list:
         return
 
@@ -193,6 +198,7 @@ def archivist_load_matchlinks(
     Drop-in replacement for cartography.client.core.tx.load_matchlinks().
     MatchLinks connect two existing node types via a relationship.
     """
+    # Defensive: see archivist_load() — public function, may be called directly.
     if not dict_list:
         return
 
