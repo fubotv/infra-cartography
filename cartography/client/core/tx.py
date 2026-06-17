@@ -29,6 +29,10 @@ from cartography.stats import get_stats_client
 logger = logging.getLogger(__name__)
 stat_handler = get_stats_client(__name__)
 
+# Set by sync.py when backend='archivist'. When non-None, load() and
+# load_matchlinks() dispatch to the archivist adapter instead of Neo4j.
+_ARCHIVIST_SESSION = None
+
 T = TypeVar("T")
 
 _MAX_NETWORK_RETRIES = 5
@@ -355,6 +359,10 @@ def run_write_query(
     :param parameters: Parameters to pass to the query
     :return: None
     """
+
+    if _ARCHIVIST_SESSION is not None:
+        logger.debug("Skipping direct write query in archivist mode: %.80s...", query)
+        return
 
     def _run_query_tx(tx: neo4j.Transaction) -> None:
         tx.run(query, **parameters).consume()
@@ -830,7 +838,10 @@ def load(
     if batch_size <= 0:
         raise ValueError(f"batch_size must be greater than 0, got {batch_size}")
     if len(dict_list) == 0:
-        # If there is no data to load, save some time.
+        return
+    if _ARCHIVIST_SESSION is not None:
+        from cartography.client.archivist.tx import archivist_load
+        archivist_load(_ARCHIVIST_SESSION, node_schema, dict_list, batch_size, **kwargs)
         return
     ensure_indexes(neo4j_session, node_schema)
     ingestion_query = build_ingestion_query(node_schema)
@@ -888,7 +899,10 @@ def load_matchlinks(
     if batch_size <= 0:
         raise ValueError(f"batch_size must be greater than 0, got {batch_size}")
     if len(dict_list) == 0:
-        # If there is no data to load, save some time.
+        return
+    if _ARCHIVIST_SESSION is not None:
+        from cartography.client.archivist.tx import archivist_load_matchlinks
+        archivist_load_matchlinks(_ARCHIVIST_SESSION, rel_schema, dict_list, batch_size, **kwargs)
         return
 
     # Validate that required kwargs are provided for cleanup queries

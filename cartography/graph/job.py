@@ -235,6 +235,17 @@ class GraphJob:
             # Logs: "Starting job 'Cleanup job'."
             # Logs: "Finished job cleanup_job" (if short_name is set)
         """
+        from cartography.client.core.tx import _ARCHIVIST_SESSION
+        if _ARCHIVIST_SESSION is not None:
+            # GraphJob.run() executes raw Cypher statements against a Neo4j
+            # session. In archivist mode there is no Neo4j, so ALL GraphJobs
+            # are skipped — not just cleanup jobs, but the Cypher-based
+            # analysis jobs in data/jobs/analysis/ too. This is intentional:
+            # those jobs are Neo4j-specific and cannot run against Archivist.
+            # Staleness/reconciliation is handled by Archivist's temporal
+            # supersede model instead of explicit cleanup statements.
+            logger.debug("Skipping Cypher job '%s' in archivist mode (no Neo4j backend).", self.name)
+            return
         logger.debug("Starting job '%s'.", self.name)
         for stm in self.statements:
             try:
