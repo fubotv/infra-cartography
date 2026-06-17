@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from typing import TYPE_CHECKING
+from typing import Literal
 
 import typer
 from typing_extensions import Annotated
@@ -23,6 +24,7 @@ STATUS_KEYBOARD_INTERRUPT = 130
 # Help Panel Names - Used to organize options in --help output
 PANEL_CORE = "Core Options"
 PANEL_NEO4J = "Neo4j Connection"
+PANEL_ARCHIVIST = "Archivist Backend"
 PANEL_AWS = "AWS Options"
 PANEL_AZURE = "Azure Options"
 PANEL_ENTRA = "Entra ID Options"
@@ -125,7 +127,7 @@ MODULE_PANELS = {
 }
 
 # Panels that should always be shown (not module-specific)
-ALWAYS_SHOW_PANELS = {PANEL_CORE, PANEL_NEO4J, PANEL_STATSD, PANEL_ANALYSIS}
+ALWAYS_SHOW_PANELS = {PANEL_CORE, PANEL_NEO4J, PANEL_ARCHIVIST, PANEL_STATSD, PANEL_ANALYSIS}
 
 
 def _version_callback(value: bool) -> None:
@@ -379,6 +381,42 @@ class CLI:
                     rich_help_panel=PANEL_CORE,
                 ),
             ] = None,
+            # =================================================================
+            # Archivist Backend Options
+            # =================================================================
+            backend: Annotated[
+                Literal["neo4j", "archivist"],
+                typer.Option(
+                    "--backend",
+                    help=(
+                        "Graph backend to write to. Choose 'neo4j' (default) for a "
+                        "Neo4j database, or 'archivist' to POST directly to Archivist's "
+                        "graph API. NOTE: when using 'archivist', all Neo4j connection "
+                        "options are ignored and --archivist-url is required."
+                    ),
+                    rich_help_panel=PANEL_ARCHIVIST,
+                ),
+            ] = "neo4j",
+            archivist_url: Annotated[
+                str | None,
+                typer.Option(
+                    "--archivist-url",
+                    help="Base URL of the Archivist graph API. Required when --backend=archivist.",
+                    rich_help_panel=PANEL_ARCHIVIST,
+                ),
+            ] = None,
+            archivist_source_prefix: Annotated[
+                str,
+                typer.Option(
+                    "--archivist-source-prefix",
+                    help=(
+                        "Source-tag prefix for Archivist upserts (e.g. 'cartography-gkecluster'). "
+                        "Used to namespace multiple cartography instances writing to the same "
+                        "Archivist endpoint. Default: 'cartography'."
+                    ),
+                    rich_help_panel=PANEL_ARCHIVIST,
+                ),
+            ] = "cartography",
             # =================================================================
             # Neo4j Connection Options
             # =================================================================
@@ -2512,6 +2550,9 @@ class CLI:
 
             # Build the Config object
             config = Config(
+                backend=backend,
+                archivist_url=archivist_url,
+                archivist_source_prefix=archivist_source_prefix,
                 neo4j_uri=neo4j_uri,
                 neo4j_user=neo4j_user,
                 neo4j_password=neo4j_password,
